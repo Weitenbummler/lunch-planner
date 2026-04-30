@@ -1,0 +1,38 @@
+app:
+  host: "0.0.0.0"
+  port: 5050
+  debug: false
+  secret_key: "aendern-sie-diesen-schluessel-bitte"
+
+region:
+  # Bundesland-Kürzel: BB, BE, BW, BY, HB, HE, HH, MV, NI, NW, RP, SH, SL, SN, ST, TH
+  bundesland: "BB"
+
+planning:
+  include_weekend: false
+
+display:
+  show_title: true
+  show_nav: true
+  # Theme: auto | light | dark
+  theme: auto
+
+# Personen die bewerten können.
+# alias: genau 2 Zeichen – wird vor den Smileys angezeigt
+raters:
+  - name: "Mama"
+    alias: "Ma"
+  - name: "Papa"
+    alias: "Pa"
+  - name: "Kind 1"
+    alias: "K1"
+
+mqtt:
+  enabled: false
+  broker: "localhost"
+  port: 1883
+  topic_prefix: "lunch-planner"
+  username: ""
+  password: ""
+  ha_discovery: false
+  ha_discovery_prefix: "homeassistant"

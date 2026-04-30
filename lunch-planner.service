@@ -1,0 +1,30 @@
+[Unit]
+Description=Mittagsplaner Web-App
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lunchplanner
+Group=lunchplanner
+WorkingDirectory=/opt/lunch-planner
+
+# Pfade für Konfiguration und Daten explizit setzen
+# Damit findet die App config.yaml und Datendateien auch ohne Hardcoding
+Environment="LUNCH_PLANNER_CONFIG=/etc/lunch-planner/config.yaml"
+Environment="LUNCH_PLANNER_DATA=/var/lib/lunch-planner"
+
+ExecStart=/opt/lunch-planner/venv/bin/python app.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Sicherheitshärtung
+NoNewPrivileges=true
+PrivateTmp=true
+# Schreibzugriff nur auf das Datenverzeichnis erlauben
+ReadWritePaths=/var/lib/lunch-planner
+
+[Install]
+WantedBy=multi-user.target

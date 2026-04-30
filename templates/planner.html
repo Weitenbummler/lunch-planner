@@ -1,0 +1,615 @@
+{% extends "base.html" %}
+{% block title %}Planer{% endblock %}
+{% block main_class %}overflow-hidden{% endblock %}
+
+{% block head %}
+<style>
+  /* Layout */
+  #planner-layout {
+    display: flex;
+    height: calc(100vh - 56px); /* minus nav height */
+  }
+  /* Sidebar */
+  #sidebar {
+    width: 260px;
+    min-width: 220px;
+    max-width: 280px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: transform 0.25s;
+  }
+  #sidebar.collapsed { transform: translateX(-100%); margin-left: -260px; }
+  .sidebar-header { padding: 12px 16px; border-bottom: 1px solid var(--border2); flex-shrink: 0; }
+  .sidebar-search {
+    width: 100%; border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; font-size: 0.8rem; outline: none;
+    background: var(--input-bg); color: var(--text);
+    transition: border-color 0.2s;
+  }
+  .sidebar-search:focus { border-color: var(--primary); }
+  #sidebar-dishes { flex: 1; overflow-y: auto; padding: 8px; }
+
+  .cat-group-header {
+    font-size: 0.68rem; font-weight: 700; color: var(--text3);
+    text-transform: uppercase; letter-spacing: 0.08em;
+    padding: 8px 8px 4px;
+  }
+  .dish-item {
+    display: flex; align-items: center; gap-8px;
+    padding: 8px 10px; border-radius: 8px; cursor: grab;
+    font-size: 0.82rem; font-weight: 500; color: var(--text);
+    transition: background 0.12s, transform 0.12s; gap: 8px;
+    user-select: none; margin-bottom: 2px;
+    border: 1.5px solid transparent;
+  }
+  .dish-item:hover { background: var(--surface2); }
+  .dish-item.selected {
+    background: var(--primary-bg); border-color: var(--primary); color: var(--primary);
+  }
+  .dish-item:active { cursor: grabbing; transform: scale(0.97); }
+  .dish-item .di-icon { font-size: 1.1rem; flex-shrink: 0; width: 24px; text-align: center; }
+
+  /* Main area */
+  #main-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  #cal-header {
+    padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0;
+  }
+  #cal-body { flex: 1; overflow-y: auto; padding: 12px 16px 24px; }
+
+  /* Week view */
+  .week-grid {
+    display: grid;
+    gap: 8px;
+  }
+  .week-col-header {
+    text-align: center; font-size: 0.8rem; font-weight: 600; color: var(--text2);
+    padding: 4px; border-radius: 6px; background: var(--surface);
+  }
+  .week-col-header.today-hdr { color: var(--primary); background: var(--primary-bg); }
+
+  /* Month view */
+  .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .month-dow-header {
+    text-align: center; font-size: 0.72rem; font-weight: 700; color: var(--text3);
+    text-transform: uppercase; letter-spacing: 0.05em; padding: 4px 0;
+  }
+
+  /* Day cells */
+  .day-cell {
+    background: var(--surface); border-radius: 10px; border: 1.5px solid var(--border2);
+    transition: border-color 0.15s, box-shadow 0.15s;
+    position: relative; overflow: hidden;
+    min-height: 70px;
+  }
+  .day-cell.droppable:not(.past) {
+    cursor: pointer;
+  }
+  .day-cell.droppable:not(.past):hover {
+    border-color: var(--primary); box-shadow: 0 2px 10px var(--shadow);
+  }
+  .day-cell.drag-over { border-color: var(--primary) !important; background: var(--primary-bg) !important; }
+  .day-cell.past { background: var(--surface2); opacity: 0.6; }
+  .day-cell.today-cell { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-ring); }
+  .day-cell.other-month { opacity: 0.4; }
+  .day-cell.holiday-cell { background: #fef2f2; } [data-theme="dark"] .day-cell.holiday-cell { background: #3b0d0d; }
+  .day-cell.vacation-cell { background: #fefce8; } [data-theme="dark"] .day-cell.vacation-cell { background: #2d2700; }
+
+  /* Week cell is larger */
+  .week-day-cell { min-height: 100px; }
+
+  .dc-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 4px; }
+  .dc-date-num { font-size: 0.82rem; font-weight: 700; color: var(--text2); }
+  .today-cell .dc-date-num { color: white; background: var(--primary); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; }
+  .dc-remove-btn {
+    display: none; background: none; border: none; cursor: pointer;
+    color: var(--text3); font-size: 1rem; line-height: 1; padding: 2px;
+    border-radius: 4px; transition: color 0.12s;
+  }
+  .day-cell:hover .dc-remove-btn { display: block; }
+  .dc-remove-btn:hover { color: #ef4444; }
+
+  .dc-body { padding: 4px 8px 8px; }
+  .dc-dish-icon { font-size: 1.2rem; line-height: 1; }
+  .dc-dish-name { font-size: 0.75rem; font-weight: 600; color: var(--text); line-height: 1.25; margin-top: 2px; }
+  .dc-dish-cat { font-size: 0.65rem; color: var(--text3); margin-top: 1px; }
+  .dc-empty { font-size: 0.7rem; color: var(--text3); font-style: italic; text-align: center; padding-top: 4px; }
+
+  .dc-badge { font-size: 0.62rem; font-weight: 600; border-radius: 99px; padding: 1px 6px; display: inline-block; margin-top: 3px; }
+  .dc-badge-holiday { background: #fef2f2; color: #dc2626; } [data-theme="dark"] .dc-badge-holiday { background: #3b0d0d; color: #fca5a5; }
+  .dc-badge-vacation { background: #fefce8; color: #92400e; } [data-theme="dark"] .dc-badge-vacation { background: #2d2700; color: #fde68a; }
+
+  /* Drag ghost */
+  .drag-ghost {
+    position: fixed; pointer-events: none; z-index: 1000;
+    background: var(--surface); border: 2px solid var(--primary);
+    border-radius: 8px; padding: 8px 12px;
+    font-size: 0.8rem; font-weight: 600; color: var(--primary);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    white-space: nowrap; opacity: 0.92;
+  }
+
+  /* Sidebar toggle button */
+  #sidebar-toggle { display: none; }
+
+  /* Buttons */
+  .btn-nav {
+    padding: 5px 10px; border-radius: 8px; border: 1.5px solid var(--border);
+    background: var(--surface); cursor: pointer; font-size: 0.85rem; font-weight: 500;
+    color: var(--text); transition: all 0.15s;
+  }
+  .btn-nav:hover { background: var(--surface2); border-color: var(--text3); }
+  .btn-today {
+    padding: 5px 12px; border-radius: 8px; border: 1.5px solid var(--border);
+    background: var(--surface); cursor: pointer; font-size: 0.8rem; font-weight: 600;
+    color: var(--primary); transition: all 0.15s;
+  }
+  .btn-today:hover { background: var(--primary-bg); border-color: var(--primary); }
+  .view-toggle { display: flex; border: 1.5px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .view-btn {
+    padding: 5px 14px; border: none; font-size: 0.8rem; font-weight: 500;
+    cursor: pointer; background: var(--surface); color: var(--text2); transition: all 0.15s;
+  }
+  .view-btn.active { background: var(--primary); color: white; }
+
+  /* Mobile adjustments */
+  @media (max-width: 640px) {
+    #sidebar { position: fixed; top: 56px; left: 0; bottom: 0; z-index: 30; box-shadow: 4px 0 16px rgba(0,0,0,0.1); }
+    #sidebar-toggle { display: flex; }
+    #sidebar.collapsed { transform: translateX(-100%); }
+    .week-day-cell { min-height: 70px; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="planner-layout">
+
+  <!-- Sidebar: dish library -->
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <div class="font-semibold text-sm text-gray-700 mb-2">Gerichte</div>
+      <input type="text" id="sidebar-search" class="sidebar-search" placeholder="🔍 Suchen…"
+        oninput="filterSidebarDishes(this.value)">
+    </div>
+    <div id="sidebar-dishes"></div>
+  </div>
+
+  <!-- Main calendar area -->
+  <div id="main-area">
+    <div id="cal-header">
+      <!-- Toggle sidebar on mobile -->
+      <button id="sidebar-toggle" onclick="toggleSidebar()"
+        class="flex items-center justify-center w-9 h-9 border border-gray-200 rounded-lg bg-white text-gray-600 hover:bg-gray-50">
+        ☰
+      </button>
+
+      <!-- Navigation -->
+      <button class="btn-nav" onclick="navigate(-1)">‹</button>
+      <button class="btn-today" onclick="navigateToday()">Heute</button>
+      <button class="btn-nav" onclick="navigate(1)">›</button>
+
+      <h2 id="cal-title" class="font-bold text-gray-800 text-base flex-1 text-center sm:text-left"></h2>
+
+      <!-- View toggle -->
+      <div class="view-toggle ml-auto">
+        <button class="view-btn active" id="btn-week" onclick="setView('week')">Woche</button>
+        <button class="view-btn" id="btn-month" onclick="setView('month')">Monat</button>
+      </div>
+    </div>
+
+    <div id="cal-body"></div>
+  </div>
+</div>
+
+<!-- Mobile sidebar backdrop -->
+<div id="sidebar-backdrop" class="fixed inset-0 bg-black/30 z-20 hidden sm:hidden" onclick="toggleSidebar()"></div>
+
+<!-- Drag ghost element -->
+<div id="drag-ghost" class="drag-ghost" style="display:none;"></div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CATEGORIES = {{ categories | tojson }};
+const INCLUDE_WEEKEND = {{ 'true' if include_weekend else 'false' }};
+const TODAY_STR = new Date().toISOString().slice(0, 10);
+
+// ── State ──────────────────────────────────────────────────────────────────
+let view = 'week';          // 'week' | 'month'
+let curYear, curWeek, curMonth;
+let allDishes = [];
+let planData = {};          // date_str -> {dish_id}
+let holidaysData = { holidays: {}, vacations: {} };
+let selectedDish = null;    // for tap-to-assign on mobile
+let dragDish = null;
+let longPressTimer = null;
+
+// ── Init ───────────────────────────────────────────────────────────────────
+(async () => {
+  const now = new Date();
+  curYear = now.getFullYear();
+  curWeek = getISOWeek(now);
+  curMonth = now.getMonth() + 1;
+
+  await Promise.all([loadDishes(), loadHolidays(curYear)]);
+  renderSidebar();
+  await loadAndRender();
+})();
+
+// ── Data loading ───────────────────────────────────────────────────────────
+async function loadDishes() {
+  allDishes = await apiCall('GET', '/api/dishes');
+}
+
+async function loadHolidays(year) {
+  holidaysData = await apiCall('GET', `/api/holidays/${year}`);
+}
+
+async function loadAndRender() {
+  if (view === 'week') {
+    const plan = await apiCall('GET', `/api/plan/${curYear}/${curWeek}`);
+    planData = plan.days || {};
+    renderWeek();
+  } else {
+    planData = await apiCall('GET', `/api/plan/month/${curYear}/${curMonth}`);
+    renderMonth();
+  }
+}
+
+// ── Sidebar ────────────────────────────────────────────────────────────────
+function renderSidebar(filter = '') {
+  const container = document.getElementById('sidebar-dishes');
+  const filtered = filter
+    ? allDishes.filter(d => d.name.toLowerCase().includes(filter.toLowerCase()))
+    : allDishes;
+
+  // Group by category
+  const grouped = {};
+  for (const d of filtered) {
+    if (!grouped[d.category]) grouped[d.category] = [];
+    grouped[d.category].push(d);
+  }
+
+  let html = '';
+  for (const [catKey, dishes] of Object.entries(grouped)) {
+    const cat = CATEGORIES[catKey] || { icon: '🍴', label: catKey };
+    html += `<div class="cat-group-header">${cat.icon} ${cat.label}</div>`;
+    for (const d of dishes) {
+      html += `<div class="dish-item" id="dish-${d.id}"
+        data-id="${d.id}" data-name="${escAttr(d.name)}" data-cat="${d.category}"
+        draggable="true"
+        ondragstart="onDishDragStart(event, '${d.id}')"
+        ondragend="onDishDragEnd()"
+        onclick="onDishClick('${d.id}')">
+        <span class="di-icon">${cat.icon}</span>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(d.name)}</span>
+      </div>`;
+    }
+  }
+  if (!html) html = '<div class="text-center text-gray-300 text-xs py-8">Keine Gerichte</div>';
+  container.innerHTML = html;
+}
+
+function filterSidebarDishes(val) { renderSidebar(val); }
+
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  sb.classList.toggle('collapsed');
+  backdrop.classList.toggle('hidden');
+}
+
+// ── Calendar rendering ─────────────────────────────────────────────────────
+function renderWeek() {
+  const dates = getWeekDates(curYear, curWeek);
+  const dateRange = `${fmtDate(dates[0])} – ${fmtDate(dates[dates.length-1])} (KW ${curWeek})`;
+  document.getElementById('cal-title').textContent = dateRange;
+
+  const numCols = dates.length;
+  let html = `<div class="week-grid" style="grid-template-columns: repeat(${numCols}, 1fr)">`;
+
+  // Day headers
+  for (const d of dates) {
+    const isToday = toDateStr(d) === TODAY_STR;
+    html += `<div class="week-col-header ${isToday ? 'today-hdr' : ''}">
+      ${WEEKDAYS_SHORT[d.getDay()]} <span class="font-bold">${d.getDate()}.${d.getMonth()+1}.</span>
+    </div>`;
+  }
+  // Day cells
+  for (const d of dates) {
+    html += buildDayCell(d, true);
+  }
+  html += '</div>';
+  document.getElementById('cal-body').innerHTML = html;
+  initDropTargets();
+}
+
+function renderMonth() {
+  const title = `${MONTHS[curMonth-1]} ${curYear}`;
+  document.getElementById('cal-title').textContent = title;
+
+  const firstDay = new Date(curYear, curMonth-1, 1);
+  const lastDay = new Date(curYear, curMonth, 0);
+  // Start Monday
+  let startDow = firstDay.getDay(); // 0=Sun
+  if (startDow === 0) startDow = 7;
+  const startOffset = startDow - 1; // days before 1st
+
+  let html = '<div class="month-grid">';
+  for (const dow of ['Mo','Di','Mi','Do','Fr','Sa','So']) {
+    html += `<div class="month-dow-header">${dow}</div>`;
+  }
+
+  // Padding cells (previous month)
+  for (let i = 0; i < startOffset; i++) {
+    const d = new Date(curYear, curMonth-1, 1 - (startOffset - i));
+    html += buildDayCell(d, false, true);
+  }
+  // Current month
+  for (let day = 1; day <= lastDay.getDate(); day++) {
+    const d = new Date(curYear, curMonth-1, day);
+    html += buildDayCell(d, false, false);
+  }
+  // Trailing padding
+  const total = startOffset + lastDay.getDate();
+  const trailing = total % 7 === 0 ? 0 : 7 - (total % 7);
+  for (let i = 1; i <= trailing; i++) {
+    const d = new Date(curYear, curMonth, i);
+    html += buildDayCell(d, false, true);
+  }
+
+  html += '</div>';
+  document.getElementById('cal-body').innerHTML = html;
+  initDropTargets();
+}
+
+function buildDayCell(d, isWeekView, otherMonth = false) {
+  const ds = toDateStr(d);
+  const isPast = ds < TODAY_STR;
+  const isToday = ds === TODAY_STR;
+  const holiday = holidaysData.holidays?.[ds];
+  const vacation = holidaysData.vacations?.[ds];
+  const dayEntry = planData[ds];
+  const dish = dayEntry ? allDishes.find(x => x.id === dayEntry.dish_id) : null;
+  const cat = dish ? CATEGORIES[dish.category] || {} : {};
+
+  const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+  const notPlannable = !INCLUDE_WEEKEND && isWeekend;
+
+  let classes = 'day-cell';
+  if (isWeekView) classes += ' week-day-cell';
+  if (isPast) classes += ' past';
+  else if (!notPlannable && !otherMonth) classes += ' droppable';
+  if (isToday) classes += ' today-cell';
+  if (otherMonth) classes += ' other-month';
+  if (holiday) classes += ' holiday-cell';
+  else if (vacation) classes += ' vacation-cell';
+
+  const attrs = `data-date="${ds}" data-week="${getISOWeek(d)}" data-year="${d.getFullYear()}"`;
+
+  let bodyHtml = '';
+  if (holiday) {
+    bodyHtml = `<div class="dc-badge dc-badge-holiday">🎌 ${escHtml(holiday)}</div>`;
+  } else if (dish) {
+    bodyHtml = `
+      <div class="dc-dish-icon">${cat.icon||'🍴'}</div>
+      <div class="dc-dish-name">${escHtml(dish.name)}</div>
+      ${vacation ? `<div class="dc-badge dc-badge-vacation">☀️</div>` : ''}
+    `;
+  } else {
+    bodyHtml = `<div class="dc-empty">${vacation ? '☀️' : (notPlannable ? '' : '+')}</div>`;
+  }
+
+  return `<div class="${classes}" ${attrs}>
+    <div class="dc-header">
+      <span class="dc-date-num">${d.getDate()}</span>
+      ${dish && !isPast && !notPlannable ? `<button class="dc-remove-btn" onclick="removeDish('${ds}',${getISOWeek(d)},${d.getFullYear()},event)" title="Entfernen">×</button>` : ''}
+    </div>
+    <div class="dc-body">${bodyHtml}</div>
+  </div>`;
+}
+
+// ── Drop targets init ──────────────────────────────────────────────────────
+function initDropTargets() {
+  document.querySelectorAll('.day-cell.droppable').forEach(cell => {
+    // Desktop drag & drop
+    cell.addEventListener('dragover', e => { e.preventDefault(); cell.classList.add('drag-over'); });
+    cell.addEventListener('dragleave', () => cell.classList.remove('drag-over'));
+    cell.addEventListener('drop', e => {
+      e.preventDefault();
+      cell.classList.remove('drag-over');
+      const id = e.dataTransfer.getData('dish_id');
+      if (id) assignDish(cell.dataset.date, id, parseInt(cell.dataset.week), parseInt(cell.dataset.year));
+    });
+
+    // Tap to assign (mobile & desktop)
+    cell.addEventListener('click', e => {
+      if (e.target.classList.contains('dc-remove-btn')) return;
+      if (selectedDish) {
+        assignDish(cell.dataset.date, selectedDish.id, parseInt(cell.dataset.week), parseInt(cell.dataset.year));
+        clearDishSelection();
+      }
+    });
+
+    // Long press to remove
+    cell.addEventListener('touchstart', e => {
+      const ds = cell.dataset.date;
+      if (!planData[ds]) return;
+      longPressTimer = setTimeout(() => {
+        removeDish(ds, parseInt(cell.dataset.week), parseInt(cell.dataset.year));
+      }, 700);
+    }, { passive: true });
+    cell.addEventListener('touchend', () => clearTimeout(longPressTimer), { passive: true });
+    cell.addEventListener('touchmove', () => clearTimeout(longPressTimer), { passive: true });
+  });
+}
+
+// ── Drag events ────────────────────────────────────────────────────────────
+function onDishDragStart(e, dishId) {
+  const dish = allDishes.find(d => d.id === dishId);
+  if (!dish) return;
+  dragDish = dish;
+  e.dataTransfer.setData('dish_id', dishId);
+  e.dataTransfer.effectAllowed = 'copy';
+  // Custom ghost
+  const ghost = document.getElementById('drag-ghost');
+  const cat = CATEGORIES[dish.category] || {};
+  ghost.textContent = `${cat.icon||'🍴'} ${dish.name}`;
+  ghost.style.display = 'block';
+  ghost.style.left = (e.clientX + 12) + 'px';
+  ghost.style.top = (e.clientY - 10) + 'px';
+  try { e.dataTransfer.setDragImage(ghost, -12, 10); } catch(ex) {}
+}
+
+function onDishDragEnd() {
+  dragDish = null;
+  document.getElementById('drag-ghost').style.display = 'none';
+}
+
+// ── Click-to-select (mobile) ───────────────────────────────────────────────
+function onDishClick(dishId) {
+  const dish = allDishes.find(d => d.id === dishId);
+  if (!dish) return;
+  if (selectedDish?.id === dishId) {
+    clearDishSelection();
+  } else {
+    selectedDish = dish;
+    document.querySelectorAll('.dish-item').forEach(el => el.classList.remove('selected'));
+    const el = document.getElementById(`dish-${dishId}`);
+    if (el) el.classList.add('selected');
+    showToast(`"${dish.name}" ausgewählt – Tap auf einen Tag`);
+  }
+}
+
+function clearDishSelection() {
+  selectedDish = null;
+  document.querySelectorAll('.dish-item').forEach(el => el.classList.remove('selected'));
+}
+
+// ── API actions ────────────────────────────────────────────────────────────
+async function assignDish(dateStr, dishId, week, year) {
+  if (dateStr < TODAY_STR) return;
+  try {
+    await apiCall('PUT', `/api/plan/${year}/${week}/${dateStr}`, { dish_id: dishId });
+    planData[dateStr] = { dish_id: dishId };
+    const dish = allDishes.find(d => d.id === dishId);
+    showToast(`${dish?.name || 'Gericht'} für ${fmtDateStr(dateStr)} gespeichert`);
+    await loadAndRender();
+  } catch(err) {
+    showToast(err.message, true);
+  }
+}
+
+async function removeDish(dateStr, week, year, e) {
+  if (e) e.stopPropagation();
+  if (dateStr < TODAY_STR) return;
+  try {
+    await apiCall('DELETE', `/api/plan/${year}/${week}/${dateStr}`);
+    delete planData[dateStr];
+    showToast('Gericht entfernt');
+    await loadAndRender();
+  } catch(err) {
+    showToast(err.message, true);
+  }
+}
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+async function navigate(dir) {
+  if (view === 'week') {
+    curWeek += dir;
+    if (curWeek < 1) { curYear--; curWeek = getISOWeeksInYear(curYear); }
+    if (curWeek > getISOWeeksInYear(curYear)) { curYear++; curWeek = 1; }
+    await ensureHolidays(curYear);
+  } else {
+    curMonth += dir;
+    if (curMonth < 1) { curYear--; curMonth = 12; }
+    if (curMonth > 12) { curYear++; curMonth = 1; }
+    await ensureHolidays(curYear);
+  }
+  clearDishSelection();
+  await loadAndRender();
+}
+
+async function navigateToday() {
+  const now = new Date();
+  curYear = now.getFullYear();
+  curWeek = getISOWeek(now);
+  curMonth = now.getMonth() + 1;
+  await ensureHolidays(curYear);
+  clearDishSelection();
+  await loadAndRender();
+}
+
+async function setView(v) {
+  view = v;
+  document.getElementById('btn-week').classList.toggle('active', v === 'week');
+  document.getElementById('btn-month').classList.toggle('active', v === 'month');
+  clearDishSelection();
+  await loadAndRender();
+}
+
+async function ensureHolidays(year) {
+  // Only reload if year changed
+  const keys = Object.keys(holidaysData.holidays || {});
+  if (keys.length === 0 || !keys[0].startsWith(String(year))) {
+    await loadHolidays(year);
+  }
+}
+
+// ── Date helpers ───────────────────────────────────────────────────────────
+const WEEKDAYS_SHORT = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+
+function toDateStr(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+function fmtDate(d) {
+  return `${d.getDate().toString().padStart(2,'0')}.${(d.getMonth()+1).toString().padStart(2,'0')}.${d.getFullYear()}`;
+}
+
+function fmtDateStr(ds) {
+  const [y,m,d] = ds.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+function getISOWeek(d) {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(),0,1));
+  return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+}
+
+function getISOWeeksInYear(year) {
+  const dec28 = new Date(year, 11, 28);
+  return getISOWeek(dec28);
+}
+
+function getWeekDates(year, week) {
+  const jan4 = new Date(year, 0, 4);
+  const dayOfWeek = jan4.getDay() || 7;
+  const monday = new Date(jan4);
+  monday.setDate(jan4.getDate() - (dayOfWeek - 1) + (week - 1) * 7);
+  const numDays = INCLUDE_WEEKEND ? 7 : 5;
+  return Array.from({ length: numDays }, (_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return d;
+  });
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function escAttr(s) {
+  return String(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+</script>
+{% endblock %}

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="auto">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Mittagsplaner{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* ── CSS-Variablen hell/dunkel ─────────────────────────────────────── */
+    :root {
+      --bg:           #f8fafc;
+      --surface:      #ffffff;
+      --surface2:     #f8fafc;
+      --border:       #e2e8f0;
+      --border2:      #f1f5f9;
+      --text:         #1e293b;
+      --text2:        #64748b;
+      --text3:        #94a3b8;
+      --primary:      #4f46e5;
+      --primary-bg:   #eef2ff;
+      --primary-ring: #c7d2fe;
+      --nav-bg:       #ffffff;
+      --nav-border:   #e2e8f0;
+      --shadow:       rgba(0,0,0,0.07);
+      --shadow-today: rgba(79,70,229,0.22);
+      --input-bg:     #ffffff;
+      --hover-bg:     #f1f5f9;
+      --scrollbar:    #cbd5e1;
+    }
+
+    [data-theme="dark"] {
+      --bg:           #0f172a;
+      --surface:      #1e293b;
+      --surface2:     #162032;
+      --border:       #334155;
+      --border2:      #293548;
+      --text:         #f1f5f9;
+      --text2:        #94a3b8;
+      --text3:        #64748b;
+      --primary:      #818cf8;
+      --primary-bg:   #1e1b4b;
+      --primary-ring: #3730a3;
+      --nav-bg:       #1e293b;
+      --nav-border:   #334155;
+      --shadow:       rgba(0,0,0,0.35);
+      --shadow-today: rgba(129,140,248,0.3);
+      --input-bg:     #1e293b;
+      --hover-bg:     #293548;
+      --scrollbar:    #475569;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      [data-theme="auto"] {
+        --bg:           #0f172a;
+        --surface:      #1e293b;
+        --surface2:     #162032;
+        --border:       #334155;
+        --border2:      #293548;
+        --text:         #f1f5f9;
+        --text2:        #94a3b8;
+        --text3:        #64748b;
+        --primary:      #818cf8;
+        --primary-bg:   #1e1b4b;
+        --primary-ring: #3730a3;
+        --nav-bg:       #1e293b;
+        --nav-border:   #334155;
+        --shadow:       rgba(0,0,0,0.35);
+        --shadow-today: rgba(129,140,248,0.3);
+        --input-bg:     #1e293b;
+        --hover-bg:     #293548;
+        --scrollbar:    #475569;
+      }
+    }
+
+    /* ── Basis ─────────────────────────────────────────────────────────── */
+    html, body { background: var(--bg); color: var(--text); }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 3px; }
+
+    /* ── Navigation ────────────────────────────────────────────────────── */
+    .app-nav {
+      background: var(--nav-bg);
+      border-bottom: 1px solid var(--nav-border);
+      box-shadow: 0 1px 6px var(--shadow);
+    }
+    .nav-brand { color: var(--primary); font-weight: 800; font-size: 1.1rem; text-decoration: none; }
+    .nav-link {
+      padding: 6px 12px; border-radius: 7px; font-size: 0.85rem; font-weight: 500;
+      text-decoration: none; transition: background 0.15s, color 0.15s;
+      color: var(--text2);
+    }
+    .nav-link:hover { background: var(--hover-bg); color: var(--text); }
+    .nav-link.active { background: var(--primary); color: #fff; }
+
+    /* ── Toast ─────────────────────────────────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%) translateY(8px);
+      background: var(--text); color: var(--bg);
+      padding: 10px 20px; border-radius: 10px; font-size: 0.85rem; font-weight: 500;
+      box-shadow: 0 4px 20px var(--shadow); z-index: 9999;
+      opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s;
+      white-space: nowrap;
+    }
+    #toast.error { background: #dc2626; color: #fff; }
+
+    /* ── Formulare / Inputs ────────────────────────────────────────────── */
+    input, select, textarea {
+      background: var(--input-bg) !important;
+      color: var(--text) !important;
+      border-color: var(--border) !important;
+    }
+    input::placeholder { color: var(--text3) !important; }
+
+    /* ── Tailwind-Override: bg-white → surface, bg-gray → surface2 ────── */
+    .card { background: var(--surface); border: 1px solid var(--border2); }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body class="min-h-screen flex flex-col" style="background:var(--bg)">
+
+  {# Nav ausblenden wenn show_nav explizit False ist #}
+  {% if show_nav is not defined or show_nav %}
+  <nav class="app-nav">
+    <div class="max-w-screen-xl mx-auto px-4">
+      <div class="flex items-center justify-between h-14">
+        <a href="/" class="nav-brand flex items-center gap-2">
+          🍽️ <span class="hidden sm:inline">Mittagsplaner</span>
+        </a>
+        <div class="flex items-center gap-1">
+          <a href="/" class="nav-link {% if request.endpoint == 'display.index' %}active{% endif %}">📅 Anzeige</a>
+          <a href="/bibliothek/" class="nav-link {% if request.blueprint == 'library' %}active{% endif %}">📚 Bibliothek</a>
+          <a href="/planer/" class="nav-link {% if request.blueprint == 'planner' %}active{% endif %}">✏️ Planer</a>
+          <a href="/statistik/" class="nav-link {% if request.blueprint == 'stats' %}active{% endif %}">📊 Statistik</a>
+        </div>
+      </div>
+    </div>
+  </nav>
+  {% endif %}
+
+  <main class="flex-1 {% block main_class %}{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+
+  <div id="toast" role="alert"></div>
+
+  <script>
+    // Theme aus data-theme-Attribut anwenden (wird vom Server gesetzt)
+    // Kein JS-Flip nötig – CSS-Variablen reagieren direkt auf das Attribut.
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = isError ? 'error' : '';
+      t.style.opacity = '1';
+      t.style.transform = 'translateX(-50%) translateY(0)';
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => {
+        t.style.opacity = '0';
+        t.style.transform = 'translateX(-50%) translateY(8px)';
+      }, 2800);
+    }
+
+    async function apiCall(method, url, body) {
+      const opts = { method, headers: { 'Content-Type': 'application/json' } };
+      if (body) opts.body = JSON.stringify(body);
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+      return res.json();
+    }
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

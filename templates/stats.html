@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}Bewertungsstatistik{% endblock %}
+
+{% block head %}
+<style>
+  .stat-card {
+    background: var(--surface); border: 1.5px solid var(--border2);
+    border-radius: 14px; box-shadow: 0 1px 6px var(--shadow); overflow: hidden;
+  }
+  .stat-card-header {
+    padding: 13px 18px 11px; border-bottom: 1px solid var(--border2);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .rater-badge {
+    font-size: 0.75rem; font-weight: 800; padding: 3px 10px;
+    border-radius: 99px; background: var(--primary-bg); color: var(--primary);
+  }
+  .rater-name { font-size: 0.95rem; font-weight: 700; color: var(--text); }
+  .avg-chip { margin-left: auto; font-size: 0.85rem; font-weight: 700; color: var(--text); }
+
+  .smiley-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 18px; border-bottom: 1px solid var(--border2);
+  }
+  .smiley-row:last-of-type { border-bottom: none; }
+  .smiley-em    { font-size: 1.3rem; width: 26px; text-align: center; flex-shrink: 0; }
+  .smiley-label { font-size: 0.77rem; font-weight: 500; color: var(--text2); width: 96px; flex-shrink: 0; }
+  .bar-track    { flex: 1; height: 9px; background: var(--border2); border-radius: 99px; overflow: hidden; }
+  .bar-fill     { height: 100%; border-radius: 99px; transition: width 0.6s cubic-bezier(.4,0,.2,1); }
+  .bar-count    { font-size: 0.8rem; font-weight: 700; color: var(--text); width: 22px; text-align: right; }
+  .bar-1 { background: #ef4444; } .bar-2 { background: #f97316; }
+  .bar-3 { background: #eab308; } .bar-4 { background: #84cc16; }
+  .bar-5 { background: #22c55e; }
+
+  .stat-summary {
+    padding: 9px 18px; background: var(--surface2);
+    display: flex; flex-wrap: wrap; gap: 14px;
+  }
+  .summary-label { color: var(--text3); font-size: 0.68rem; font-weight: 600;
+                   text-transform: uppercase; letter-spacing: 0.05em; display: block; }
+  .summary-val   { color: var(--text); font-weight: 700; font-size: 0.92rem; }
+
+  /* Top-10 */
+  .top10-card {
+    background: var(--surface); border: 1.5px solid var(--border2);
+    border-radius: 14px; box-shadow: 0 1px 6px var(--shadow); overflow: hidden;
+  }
+  .top10-header {
+    padding: 13px 18px 11px; border-bottom: 1px solid var(--border2);
+    font-size: 1rem; font-weight: 700; color: var(--text);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .top10-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 9px 18px; border-bottom: 1px solid var(--border2);
+    transition: background 0.12s;
+  }
+  .top10-row:last-child { border-bottom: none; }
+  .top10-row:hover { background: var(--hover-bg); }
+  .top10-rank {
+    font-size: 0.78rem; font-weight: 800; color: var(--text3);
+    width: 20px; text-align: center; flex-shrink: 0;
+  }
+  .top10-rank.gold   { color: #f59e0b; font-size: 1rem; }
+  .top10-rank.silver { color: #94a3b8; font-size: 1rem; }
+  .top10-rank.bronze { color: #b45309; font-size: 1rem; }
+  .top10-icon  { font-size: 1.3rem; flex-shrink: 0; }
+  .top10-name  { flex: 1; font-size: 0.88rem; font-weight: 600; color: var(--text); }
+  .top10-cat   { font-size: 0.7rem; color: var(--text3); }
+  .top10-score {
+    display: flex; align-items: center; gap: 5px;
+    font-size: 0.82rem; font-weight: 700; color: var(--text);
+    flex-shrink: 0;
+  }
+  .top10-score .cnt { font-size: 0.68rem; color: var(--text3); font-weight: 500; }
+
+  /* Stars / dot rating */
+  .dot-rating { display: flex; gap: 2px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border); }
+  .dot.filled { background: #f59e0b; }
+
+  /* Nav */
+  .month-nav-btn {
+    padding: 6px 14px; border-radius: 9px; border: 1.5px solid var(--border);
+    background: var(--surface); color: var(--text2);
+    font-size: 0.82rem; font-weight: 600; text-decoration: none; transition: all 0.15s;
+  }
+  .month-nav-btn:hover { background: var(--hover-bg); color: var(--text); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-screen-xl mx-auto px-4 py-6">
+
+  <div class="flex flex-col sm:flex-row sm:items-center gap-3 mb-6">
+    <div class="flex-1">
+      <h1 class="text-2xl font-bold" style="color:var(--text)">Bewertungsstatistik</h1>
+      <p class="text-sm mt-0.5" id="month-label" style="color:var(--text2)">Wird geladen…</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a id="btn-prev" href="#" class="month-nav-btn">‹ Vormonat</a>
+      <a href="/statistik/" class="month-nav-btn" style="color:var(--primary);border-color:var(--primary-ring)">Aktuell</a>
+      <a id="btn-next" href="#" class="month-nav-btn">Nächster ›</a>
+    </div>
+  </div>
+
+  <!-- Gesamt-Übersicht -->
+  <div id="total-summary"
+    class="rounded-xl mb-6 px-5 py-3 flex flex-wrap gap-6"
+    style="background:var(--surface);border:1.5px solid var(--border2)"></div>
+
+  <!-- Zweispaltig: Personen-Stats + Top-10 -->
+  <div class="grid gap-6" style="grid-template-columns: 1fr; align-items: start;">
+
+    <!-- Personen-Karten -->
+    <div>
+      <h2 class="text-base font-bold mb-3" style="color:var(--text)">Bewertungen nach Person</h2>
+      <div id="stat-grid" class="grid gap-4" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr))"></div>
+    </div>
+
+    <!-- Top-10 -->
+    <div>
+      <h2 class="text-base font-bold mb-3" style="color:var(--text)">🏆 Top 10 Gerichte</h2>
+      <div id="top10-container"></div>
+    </div>
+
+  </div>
+
+  <div id="empty-stats" class="hidden text-center py-16" style="color:var(--text3)">
+    <div class="text-4xl mb-3">📊</div>
+    <div class="font-medium">Noch keine Bewertungen vorhanden</div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SMILEYS = { 1:'😢', 2:'😕', 3:'😐', 4:'🙂', 5:'😄' };
+const SMILEY_LABELS = { 1:'Schlecht', 2:'Nicht so gut', 3:'Ok', 4:'Gut', 5:'Sehr gut' };
+const CATEGORIES = {{ categories | tojson }};
+const DE_MONTHS = ['Januar','Februar','März','April','Mai','Juni',
+                   'Juli','August','September','Oktober','November','Dezember'];
+
+let curYear  = {{ year }};
+let curMonth = {{ month }};
+
+function prevMonth(y, m) { return m === 1  ? [y-1, 12] : [y, m-1]; }
+function nextMonth(y, m) { return m === 12 ? [y+1,  1] : [y, m+1]; }
+function statsUrl(y, m)  { return `/statistik/${y}/${m}`; }
+
+async function loadStats() {
+  const data = await apiCall('GET', `/api/stats/${curYear}/${curMonth}`);
+  render(data);
+  const [py, pm] = prevMonth(curYear, curMonth);
+  const [ny, nm] = nextMonth(curYear, curMonth);
+  document.getElementById('btn-prev').href = statsUrl(py, pm);
+  document.getElementById('btn-next').href = statsUrl(ny, nm);
+  document.getElementById('month-label').textContent =
+    `${DE_MONTHS[curMonth-1]} ${curYear} · ${data.total_days} bewertbare Tag${data.total_days !== 1 ? 'e' : ''}`;
+}
+
+function render(data) {
+  const hasAny = data.raters.some(r => (data.stats[r.alias]?.total_rated || 0) > 0);
+  const hasTop = data.top10 && data.top10.length > 0;
+
+  document.getElementById('empty-stats').classList.toggle('hidden', hasAny || hasTop);
+
+  // Gesamt-Summary
+  let totalRatings = 0, totalSum = 0;
+  data.raters.forEach(r => {
+    const s = data.stats[r.alias];
+    if (!s) return;
+    totalRatings += s.total_rated;
+    if (s.avg) totalSum += s.avg * s.total_rated;
+  });
+  const overallAvg = totalRatings > 0 ? totalSum / totalRatings : null;
+  document.getElementById('total-summary').innerHTML = [
+    summaryItem('Tage geplant', data.total_days),
+    summaryItem('Bewertungen gesamt', totalRatings),
+    overallAvg !== null ? summaryItem('Ø Gesamt', `${avgEmoji(overallAvg)} ${overallAvg.toFixed(1)}`) : '',
+    hasTop ? summaryItem('Bewertete Gerichte', data.top10.length + (data.top10.length >= 10 ? '+' : '')) : '',
+  ].join('');
+
+  // Personen-Karten
+  document.getElementById('stat-grid').innerHTML = data.raters.map(rater => {
+    const s = data.stats[rater.alias];
+    if (!s) return '';
+    const maxCount = Math.max(...Object.values(s.counts), 1);
+    const rows = Object.entries(SMILEYS).reverse().map(([val, emoji]) => {
+      const n   = s.counts[parseInt(val)] || 0;
+      const pct = Math.round((n / maxCount) * 100);
+      return `<div class="smiley-row">
+        <span class="smiley-em">${emoji}</span>
+        <span class="smiley-label">${SMILEY_LABELS[val]}</span>
+        <div class="bar-track"><div class="bar-fill bar-${val}" style="width:${pct}%"></div></div>
+        <span class="bar-count">${n}</span>
+      </div>`;
+    }).join('');
+    return `<div class="stat-card">
+      <div class="stat-card-header">
+        <span class="rater-badge">${rater.alias}</span>
+        <span class="rater-name">${escHtml(rater.name)}</span>
+        <span class="avg-chip">${s.avg !== null ? `${avgEmoji(s.avg)} Ø ${s.avg.toFixed(1)}` : '—'}</span>
+      </div>
+      ${rows}
+      <div class="stat-summary">
+        ${summaryItem('Bewertet', `${s.total_rated} / ${s.total_days}`)}
+        ${summaryItem('Nicht bewertet', s.not_rated)}
+        ${s.avg !== null ? summaryItem('Durchschnitt', `${s.avg.toFixed(1)} / 5`) : ''}
+      </div>
+    </div>`;
+  }).join('');
+
+  // Top-10
+  if (hasTop) {
+    const medals = ['🥇','🥈','🥉'];
+    const rankClasses = ['gold','silver','bronze'];
+    const rows = data.top10.map((item, i) => {
+      const cat  = CATEGORIES[item.dish.category] || { icon:'🍴', label: item.dish.category, color:'#607d8b' };
+      const rank = i < 3
+        ? `<span class="top10-rank ${rankClasses[i]}">${medals[i]}</span>`
+        : `<span class="top10-rank">${i+1}</span>`;
+      const dots = [1,2,3,4,5].map(v =>
+        `<span class="dot ${v <= Math.round(item.avg) ? 'filled' : ''}"></span>`).join('');
+      return `<div class="top10-row">
+        ${rank}
+        <span class="top10-icon">${cat.icon}</span>
+        <div style="flex:1;min-width:0">
+          <div class="top10-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(item.dish.name)}</div>
+          <div class="top10-cat" style="color:${cat.color}">${cat.label}</div>
+        </div>
+        <div class="top10-score">
+          <div class="dot-rating">${dots}</div>
+          <span>${avgEmoji(item.avg)} ${item.avg.toFixed(1)}</span>
+          <span class="cnt" title="${item.total} Bewertung(en), ${item.cook_count}× gekocht">
+            ${item.total}✓ · ${item.cook_count}🍳
+          </span>
+        </div>
+      </div>`;
+    }).join('');
+    document.getElementById('top10-container').innerHTML =
+      `<div class="top10-card">
+        <div class="top10-header">🏆 Alle Zeiten · ${data.top10.length} Gerichte bewertet</div>
+        ${rows}
+      </div>`;
+  } else {
+    document.getElementById('top10-container').innerHTML =
+      `<div class="top10-card"><div class="top10-header" style="color:var(--text3)">Noch keine Gerichte bewertet</div></div>`;
+  }
+}
+
+function summaryItem(label, val) {
+  return `<div><span class="summary-label">${label}</span><span class="summary-val">${val}</span></div>`;
+}
+function avgEmoji(avg) {
+  if (avg >= 4.5) return '😄'; if (avg >= 3.5) return '🙂';
+  if (avg >= 2.5) return '😐'; if (avg >= 1.5) return '😕'; return '😢';
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+loadStats();
+</script>
+{% endblock %}
